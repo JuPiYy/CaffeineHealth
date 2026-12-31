@@ -162,8 +162,9 @@ class SyncHttpClient(baseUrl: String) {
         private const val READ_TIMEOUT_MS = 30_000
 
         // Loopback names where plain HTTP is tolerated for local development
-        // (10.0.2.2 is the Android emulator's alias for the host machine).
-        private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]", "10.0.2.2")
+        // (10.0.2.2 is the Android emulator's alias for the host machine). internal so the
+        // debug network security config can be tested against this exact allowlist.
+        internal val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]", "10.0.2.2")
 
         /**
          * Extracts a displayable server error message from an error response body.
