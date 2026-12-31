@@ -2,6 +2,7 @@ package com.uc.caffeine.data.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 const val DEFAULT_CONSUMPTION_DURATION_MINUTES = 10
 private const val MINUTE_IN_MILLIS = 60_000L
@@ -49,6 +50,14 @@ data class ConsumptionEntry(
     // Non-null = this row was imported from another app via Health Connect (we don't own it).
     // Null = logged by this app (we own it and push it to HC).
     val healthConnectRecordId: String? = null,
+
+    // Stable cross-device identity for multi-device sync. New app-logged entries get a random
+    // UUID at construction (this default); Health-Connect imports and rows restored from old
+    // backups pass null explicitly. Rows that are null at sync time (pre-sync legacy data)
+    // receive a deterministic content-fingerprint id from the sync engine, so identical old
+    // rows restored on two devices converge on the same record instead of duplicating.
+    // Local autoIncrement ids are meaningless on other devices.
+    val syncUuid: String? = UUID.randomUUID().toString(),
 ) {
     val normalizedDurationMinutes: Int
         get() = durationMinutes.coerceAtLeast(1)

@@ -2,9 +2,11 @@
 
 **App:** Caffeine Health · **Developer:** Health. · **Contact:** healthdot.support@gmail.com
 
-Caffeine Health has no Caffeine Health account and no developer server. Your data is stored on
-your phone, in a backup file you export, and, if you turn it on, in your own Google Drive, so you
-can delete almost all of it yourself, immediately, without contacting anyone.
+Caffeine Health works locally without an account or server. Your data is stored on your phone, in
+backup files you export, in your own Google Drive if you turn that on, and on a self-hosted sync
+server if you explicitly configure one. You can delete the app's local data and the sync account
+yourself; exports, Drive copies, server backups and purchase records can have separate retention
+rules as described below.
 
 ## How to delete your data
 
@@ -14,10 +16,21 @@ can delete almost all of it yourself, immediately, without contacting anyone.
   storage**, **or** uninstall the app. Either removes everything the app stored on the phone.
 - **Delete single entries:** on Home, swipe a drink to the left and tap **Delete**.
 
-Deleted immediately. Nothing is kept, and the developer never had a copy. Backup files you
-exported are separate copies: delete them wherever you saved them.
+Deleted immediately from the phone. The developer never had a copy. Backup files you exported and
+copies on a sync server are separate: delete them as described below.
 
-### 2. Google Drive backup (Google Play edition, only if you turned it on)
+### 2. Multi-device sync server (only if you configured it)
+
+- In the app, open **Settings → My data → Sync → Delete account & sync data** and confirm. This
+  calls `DELETE /v1/account` and permanently deletes the server account, all bearer tokens and all
+  synced records, including deletion markers (tombstones).
+- Your local phone data stays on the device. Logging out or uninstalling the app does **not** delete
+  the server account or its data.
+- If the server operator keeps backups or logs, contact that operator to have those copies removed;
+  their retention period is separate. The app developer does not gain access to your self-hosted
+  server merely because you use the sync code.
+
+### 3. Google Drive backup (Google Play edition, only if you turned it on)
 
 - In the app: **Settings → My data → Delete backup from Google Drive**. This also stops automatic
   backups.
@@ -27,12 +40,12 @@ exported are separate copies: delete them wherever you saved them.
 
 Deleted immediately from your Drive. The developer cannot access this backup.
 
-### 3. Health Connect (only if you turned it on)
+### 4. Health Connect (only if you turned it on)
 
 Drinks the app wrote to Health Connect stay there until you delete them: open **Health Connect →
 App permissions / Data → Caffeine Health** and delete its data, then revoke its permissions.
 
-### 4. Purchase records (Google Play edition)
+### 5. Purchase records (Google Play edition)
 
 Your subscription or Lifetime purchase is verified by RevenueCat with a random, anonymous ID (no
 name or email). The Google Play edition also checks purchase status with RevenueCat when the app
@@ -50,8 +63,9 @@ and payment records as required by law, under the
 
 | Data | After you delete |
 |---|---|
-| Drink history, custom drinks, health profile, settings (phone) | Nothing kept |
+| Drink history, custom drinks, health profile, settings (phone) | Nothing kept on the phone; separate export/sync copies may remain |
 | Backup files you exported | Kept wherever you saved them until you delete them |
+| Sync account and records | Deleted by **Delete account & sync data**; operator backups/logs may remain |
 | Google Drive backup | Nothing kept |
 | Health Connect entries | Kept in Health Connect until you delete them there |
 | RevenueCat purchase records | Deleted within 30 days of your email request |

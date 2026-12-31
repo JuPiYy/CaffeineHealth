@@ -1,12 +1,13 @@
 # Caffeine Health privacy policy
 
-**Effective date:** 23 November 2026
+**Effective date:** 29 December 2026
 **Developer (data controller / data fiduciary):** Uditt Chauhan, publishing as "Health.", India
 **Contact and grievances:** healthdot.support@gmail.com
 
 Caffeine Health is a caffeine tracker for Android. It works without an account, and your health
-information stays on your device unless you choose a feature that moves it, such as a backup. This
-policy explains what the app stores, when data leaves your device, and the choices you have.
+information stays on your device by default. Optional features such as a backup or the opt-in
+self-hosted multi-device sync can move copies to a service or server you choose. This policy explains
+what the app stores, when data leaves your device, and the choices you have.
 
 It covers both editions:
 
@@ -17,29 +18,35 @@ It covers both editions:
 
 ## The short version
 
-- No account and no Caffeine Health server. Your drink history and health profile stay on your
-  device unless you back them up. Signing in with Google is only used for the optional Google
-  Drive backup.
+- Local use needs no account and no server. Your drink history and health profile stay on your
+  device unless you choose a backup or the optional self-hosted multi-device sync. Signing in with
+  Google is only used for the optional Google Drive backup; sync uses the account on the server URL
+  you enter yourself.
 - No advertising, no advertising ID, no analytics or tracking SDKs, and no selling of data.
 - Data leaves your device in these cases: a barcode lookup, Health Connect, a backup you make,
-  Google Drive backup (Google Play edition), Android's own device backup, and, in the Google Play
-  edition only, the purchase check described under "Purchases". That check runs when the app
-  opens, even if you never buy anything, and it never includes health data.
+  Google Drive backup (Google Play edition), optional multi-device sync to a server you configure,
+  Android's own device backup, and, in the Google Play edition only, the purchase check described
+  under "Purchases". That check runs when the app opens, even if you never buy anything, and it
+  never includes health data.
 
 ## Information stored on your device
 
-The app stores the following **only on your device**, in its private app storage:
+By default, the app stores the following in its private app storage. If you enable a backup or sync,
+copies can also leave the device as described below:
 
 - **Drink history:** drinks you log, amounts, caffeine content, times and durations.
 - **Custom drinks:** names, caffeine values and any photo you choose for them.
 - **Caffeine and sleep profile (optional answers):** age range, body weight, insomnia, smoking,
   alcohol and caffeine habits, liver condition, medications that affect caffeine, CYP1A2/AHR
   genotype, and hormonal status, including pregnancy trimester or hormonal contraceptives.
-  These answers are only used on your device to estimate how quickly your body clears caffeine.
+  These answers are used to estimate how quickly your body clears caffeine and are included in
+  backups or sync only when you enable those features.
 - **Sleep settings:** bedtime, weekly sleep schedule and sleep threshold.
 - **App settings:** reminders, appearance, language, date and time preferences and similar.
 
-The developer cannot see, access or recover this information. Every profile question is optional.
+Every profile question is optional. Using a self-hosted sync server does not itself give the app
+developer a copy of or access to this information; the operator of the server you choose can
+technically read the data sent to that server.
 
 ## When data leaves your device
 
@@ -75,6 +82,37 @@ including the Limited Use requirements.
 **My data → Export** writes a backup file (drink history, custom drinks, profile and settings) to a
 location **you** choose. What happens to that file afterwards, for example if you save it to a
 cloud drive, is up to you and the service you pick.
+
+### Multi-device sync (optional, both editions)
+
+If you explicitly register or log in under **My data → Sync** and enter a server URL, the app sends
+your manually logged drink history, custom drinks with their serving units, and the syncable profile
+and app settings to that server. It transfers complete record snapshots when you tap **Sync now**
+and, if automatic sync is enabled, about every six hours on an unmetered network. This is not a
+real-time connection. Non-local server URLs must use HTTPS; plain HTTP is only accepted for local
+development.
+
+Health Connect imports, the bundled drink catalog, Health Connect and automation grants, notification
+and onboarding state, Google Drive and purchase state, and the sync token/device ID stay on the
+device. Sync credentials and configuration are excluded from Android backup. A sync never grants
+Health Connect, automation, notification or other permissions on another device.
+
+The server receives your account email and authentication credentials and stores the email, a salted
+PBKDF2 password hash, hashed bearer tokens, and the synced record payloads and version metadata.
+Deletion markers (tombstones) are retained until you delete the sync account. Like any HTTPS service,
+the server operator can also receive technical connection data such as your IP address.
+
+**There is no end-to-end encryption.** Transport TLS protects the connection, but the operator of the
+server you configure can technically read your drink history, profile and settings. Only use a server
+you trust and whose retention, backup and security practices you accept. Providing the self-hosted
+server code does not itself give the app developer access to your server or its data.
+
+**Logout** stops the app from using that account but does not delete server data. **Delete account &
+sync data** permanently deletes the server account, tokens and all synced records, including
+tombstones; your local app data stays on the device. Backups made by the server operator can have a
+separate retention period, so contact that operator if you also need those copies removed. The first
+sync version uses full snapshots with documented size limits rather than incremental sync; see the
+server README for those limits and operational requirements.
 
 ### Google Drive backup (Google Play edition, optional)
 
@@ -146,8 +184,8 @@ reason the services below receive data when you have not made a purchase.
   are never sent to Google Play Billing or RevenueCat.
 - The app keeps a small local record of your purchase status and your one free trial day. It is
   stored privately, is not included in backups, and is removed when you uninstall the app.
-- **Restore purchases** restores access only. It does not restore drink history, which is never
-  stored anywhere outside your device and your own backups.
+- **Restore purchases** restores access only. It does not restore drink history, which is stored
+  outside your device only in backups you create or on a sync server you explicitly configure.
 
 Purchase data is processed to provide and verify what you bought. RevenueCat and Google may store
 it outside your country, including in the United States.
@@ -157,17 +195,18 @@ it outside your country, including in the United States.
 The developer does not sell, rent or trade personal data, and does not share it for advertising.
 Apart from the services named above, which you use by choosing the related feature, data is only
 disclosed when required by law or valid legal process, or when necessary to protect the rights,
-safety or security of users or others. In practice the developer holds very little: no drink
-history, no health profile and no account. Outside your device there are only the anonymous
-purchase records described above and, if you turn it on, your own Google Drive backup, which the
-developer cannot access.
+safety or security of users or others. The developer does not receive your drink history, health
+profile or sync account merely because you use the optional self-hosted sync. Outside your device,
+copying can occur through the anonymous purchase records described above, your own Google Drive
+backup, exports you save elsewhere, and the sync server you choose; the operators of those services
+have the access described in their respective sections.
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
 | Camera | Scanning barcodes, decoded on your device |
-| Internet | Barcode lookups (both editions), purchases and Google Drive backup (Google Play edition) |
+| Internet | Barcode lookups, optional multi-device sync (both editions), purchases and Google Drive backup (Google Play edition) |
 | Notifications | Reminders you set up |
 | Run at startup | Re-scheduling your reminders after the phone restarts |
 | Health Connect (nutrition, hydration, sleep) | The optional Health Connect features above |
@@ -179,6 +218,9 @@ developer cannot access.
   uninstall the app; either removes everything the app stored.
 - The Google Drive backup can be deleted in the app (**My data → Delete backup from Google
   Drive**) or in Google Drive. Step-by-step instructions: [Delete your data](https://ritzy-apricot-3b1.notion.site/Caffeine-Health-Delete-your-data-40c80f6db08e8088b54ed6362f8887f9).
+- Sync data remains on the configured server until you use **My data → Sync → Delete account &
+  sync data** or the server operator deletes it. Logout alone does not delete it. Server backups
+  are subject to the operator's own retention process.
 - Revoke Health Connect access at any time in Health Connect settings. Data the app already wrote
   to Health Connect can be deleted there.
 - For Plus purchases, the anonymous purchase records held by RevenueCat can be deleted on request:
@@ -190,8 +232,9 @@ developer cannot access.
 Depending on where you live (for example under the EU/UK GDPR or India's Digital Personal Data
 Protection Act, 2023), you may have rights to access, correct, delete or port your personal data,
 to withdraw consent, and to complain to a data protection authority. Because the developer holds no
-account or health data about you, most of these rights are exercised directly in the app. For
-anything else, including purchase records and grievances, contact healthdot.support@gmail.com. The developer
+account or health data about you on systems it operates, most of these rights are exercised directly
+in the app. For data on a sync server you configured, contact that server's operator; for purchase
+records and grievances concerning the developer, contact healthdot.support@gmail.com. The developer
 aims to respond within 30 days.
 
 ## Children
@@ -202,10 +245,12 @@ otherwise provided personal data through the app, contact healthdot.support@gmai
 
 ## Security
 
-Data is kept in the app's private storage, which other apps cannot read. Network requests use
-HTTPS. Exported backup files are not encrypted, so store them somewhere you trust. No method of
-storage or transmission is completely secure, but keeping data on your device by default keeps the
-amount at risk small.
+Data is kept in the app's private storage, which other apps cannot read. Non-local network requests
+require HTTPS; plain HTTP is only accepted for loopback development. Sync bearer tokens are encrypted
+with an Android Keystore key and excluded from device backup. Sync uses transport encryption only,
+not end-to-end encryption, so the chosen server operator can read the payloads. Exported backup files
+are not encrypted, so store them somewhere you trust. No method of storage or transmission is
+completely secure, but keeping data on your device by default keeps the amount at risk small.
 
 ## Not medical advice
 

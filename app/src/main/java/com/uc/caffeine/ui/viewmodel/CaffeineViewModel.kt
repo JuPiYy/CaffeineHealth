@@ -104,6 +104,18 @@ sealed interface MyDataUiState {
     data class Error(val message: String) : MyDataUiState
 }
 
+/** State for the multi-device sync section on the My Data screen. */
+data class SyncUiState(
+    val serverUrl: String = "",
+    val email: String = "",
+    val loggedIn: Boolean = false,
+    val busy: Boolean = false,
+    val autoSyncEnabled: Boolean = true,
+    val lastSuccessMillis: Long = 0L,
+    val error: com.uc.caffeine.sync.SyncError? = null,
+    val errorHttpCode: Int = 0,
+)
+
 enum class CaffeineTrend { RISING, STEADY, FALLING }
 
 internal fun determineCaffeineTrend(
@@ -818,6 +830,8 @@ class CaffeineViewModel(application: Application) : AndroidViewModel(application
                 id = 0,
                 startedAtMillis = System.currentTimeMillis(),
                 healthConnectRecordId = null,
+                // A duplicate is a new record, not the same sync identity.
+                syncUuid = java.util.UUID.randomUUID().toString(),
             )
             val newId = logDao.logDrink(duplicate)
             triggerWidgetRefresh()
@@ -1176,6 +1190,8 @@ class CaffeineViewModel(application: Application) : AndroidViewModel(application
                     startedAtMillis = record.startedAtMillis,
                     durationMinutes = record.durationMinutes,
                     healthConnectRecordId = record.healthConnectRecordId,
+                    // Health-Connect imports are not ours and never sync.
+                    syncUuid = null,
                 )
             )
         }
@@ -1403,7 +1419,9 @@ class CaffeineViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch {
             val preset = DrinkPreset(
-                itemId = "custom-${System.currentTimeMillis()}",
+                // UUID-based so two devices can never generate the same itemId for
+                // different custom drinks (the id is synced and referenced by log entries).
+                itemId = "custom-${java.util.UUID.randomUUID()}",
                 name = name,
                 emoji = emoji,
                 imageName = imageUri,
@@ -1594,5 +1612,134 @@ class CaffeineViewModel(application: Application) : AndroidViewModel(application
 
     fun clearMyDataState() {
         _myDataState.value = MyDataUiState.Idle
+    }
+
+    // --- Multi-device sync (opt-in; own server, full snapshot) ---
+
+    private val syncConfig = com.uc.caffeine.sync.SyncConfigStore(application)
+    private val syncTokens = com.uc.caffeine.sync.SyncTokenStore(application)
+    private val syncEngine = com.uc.caffeine.sync.SyncEngine.create(application)
+
+    private val _syncState = MutableStateFlow(
+        SyncUiState(
+            serverUrl = syncConfig.serverUrl,
+            email = syncTokens.email() ?: "",
+            loggedIn = syncTokens.isLoggedIn(),
+            autoSyncEnabled = syncConfig.autoSyncEnabled,
+            lastSuccessMillis = syncConfig.lastSuccessMillis,
+            error = syncConfig.lastError?.let {
+                runCatching { com.uc.caffeine.sync.SyncError.valueOf(it) }.getOrNull()
+            },
+        )
+    )
+    val syncState: StateFlow<SyncUiState> = _syncState.asStateFlow()
+
+    fun syncServerUrlChanged(url: String) {
+        syncConfig.serverUrl = url
+        _syncState.update { it.copy(serverUrl = url) }
+    }
+
+    fun syncRegister(email: String, password: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _syncState.update { it.copy(busy = true, error = null) }
+            try {
+                syncEngine.register(email, password)
+                _syncState.update {
+                    it.copy(busy = false, loggedIn = true, email = email.trim(), error = null)
+                }
+            } catch (e: com.uc.caffeine.sync.SyncException) {
+                syncConfig.lastError = e.kind.name
+                _syncState.update { it.copy(busy = false, error = e.kind, errorHttpCode = e.httpCode) }
+            } catch (e: Exception) {
+                _syncState.update { it.copy(busy = false, error = com.uc.caffeine.sync.SyncError.NETWORK) }
+            }
+        }
+    }
+
+    fun syncLogin(email: String, password: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _syncState.update { it.copy(busy = true, error = null) }
+            try {
+                syncEngine.login(email, password)
+                _syncState.update {
+                    it.copy(busy = false, loggedIn = true, email = email.trim(), error = null)
+                }
+            } catch (e: com.uc.caffeine.sync.SyncException) {
+                syncConfig.lastError = e.kind.name
+                _syncState.update { it.copy(busy = false, error = e.kind, errorHttpCode = e.httpCode) }
+            } catch (e: Exception) {
+                _syncState.update { it.copy(busy = false, error = com.uc.caffeine.sync.SyncError.NETWORK) }
+            }
+        }
+    }
+
+    fun syncLogout() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _syncState.update { it.copy(busy = true, error = null) }
+            runCatching { syncEngine.logout() }
+            _syncState.update { it.copy(busy = false, loggedIn = false, error = null) }
+        }
+    }
+
+    /** Deletes the server account and all sync data; local app data stays untouched. */
+    fun syncDeleteAccount() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _syncState.update { it.copy(busy = true, error = null) }
+            try {
+                syncEngine.deleteAccount()
+                _syncState.update { it.copy(busy = false, loggedIn = false, error = null) }
+            } catch (e: com.uc.caffeine.sync.SyncException) {
+                syncConfig.lastError = e.kind.name
+                _syncState.update {
+                    it.copy(busy = false, error = e.kind, errorHttpCode = e.httpCode)
+                }
+            } catch (e: Exception) {
+                _syncState.update { it.copy(busy = false, error = com.uc.caffeine.sync.SyncError.NETWORK) }
+            }
+        }
+    }
+
+    fun syncNow() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _syncState.update { it.copy(busy = true, error = null) }
+            try {
+                syncEngine.syncNow()
+                _syncState.update {
+                    it.copy(
+                        busy = false,
+                        loggedIn = syncTokens.isLoggedIn(),
+                        lastSuccessMillis = syncConfig.lastSuccessMillis,
+                        error = null,
+                    )
+                }
+            } catch (e: com.uc.caffeine.sync.SyncException) {
+                if (e.kind == com.uc.caffeine.sync.SyncError.AUTH ||
+                    e.kind == com.uc.caffeine.sync.SyncError.NOT_LOGGED_IN
+                ) {
+                    runCatching { syncEngine.handleAuthFailure() }
+                }
+                syncConfig.lastError = e.kind.name
+                _syncState.update {
+                    it.copy(
+                        busy = false,
+                        loggedIn = syncTokens.isLoggedIn(),
+                        error = e.kind,
+                        errorHttpCode = e.httpCode,
+                    )
+                }
+            } catch (e: Exception) {
+                _syncState.update { it.copy(busy = false, error = com.uc.caffeine.sync.SyncError.NETWORK) }
+            }
+        }
+    }
+
+    fun syncSetAutoSync(enabled: Boolean) {
+        syncConfig.autoSyncEnabled = enabled
+        _syncState.update { it.copy(autoSyncEnabled = enabled) }
+        if (enabled && syncTokens.isLoggedIn()) {
+            com.uc.caffeine.sync.SyncScheduler.schedule(getApplication())
+        } else {
+            com.uc.caffeine.sync.SyncScheduler.cancel(getApplication())
+        }
     }
 }

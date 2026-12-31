@@ -95,6 +95,7 @@ Log drinks from a curated catalog, watch your active caffeine level in real time
 - **Appearance:** theme and display preferences
 - **Date & time format:** 12-hour / 24-hour clock, date format customization
 - **Automation:** opt-in broadcast intent so Tasker, MacroDroid or an NFC tag can log drinks for you
+- **Optional multi-device sync:** self-hosted Python/SQLite backend, deterministic conflict resolution and deletion tombstones
 
 ### 🤖 Automation (Tasker, NFC tags)
 Enable **Settings → Connections & data → Automation**, then send a broadcast:
@@ -126,6 +127,7 @@ com.uc.caffeine
 │   ├── CaffeineDatabase.kt  # Room database with JSON preset seeding
 │   ├── SettingsRepository.kt # DataStore-backed user preferences
 │   └── UserSettings.kt      # Settings data class
+├── sync/                    # Opt-in HTTP sync, conflict resolution and credentials
 ├── ui/
 │   ├── screens/
 │   │   ├── HomeScreen.kt     # Dashboard with chart, sleep forecast, log
@@ -162,6 +164,7 @@ The app follows a **single-activity MVVM** pattern:
 | Navigation | Navigation 3 |
 | Local Database | Room |
 | Preferences | DataStore |
+| Optional sync server | Python, FastAPI, SQLite, Docker |
 | Charts | Vico (Compose + M3 theming) |
 | Image Loading | Coil 3 |
 | Typography | Montserrat (Google Fonts) |
@@ -211,6 +214,26 @@ There are two editions built from the same source: `foss` (GitHub, F-Droid, Izzy
 ```bash
 ./gradlew :app:testFossDebugUnitTest :app:testPlayDebugUnitTest :app:verifyTranslations
 ```
+
+### Optional self-hosted multi-device sync
+
+Both editions include an **opt-in** sync under **Settings → My data → Sync**. The optional backend
+lives in the separate [CaffeineHealth-Sync-Server](https://github.com/JuPiYy/CaffeineHealth-Sync-Server)
+repository and uses Python, FastAPI and SQLite, with a Dockerfile for deployment. Setup, TLS
+certificates, API details, tests and operational limits are documented there.
+
+The first version exchanges complete record snapshots manually and, when enabled, about every six
+hours on an unmetered network. It is not realtime or incremental. Conflicts are resolved per record
+by the deterministic tuple `(updatedAtMillis, revision, deviceId, changeId)`; deletion tombstones
+propagate deletes. Manually logged drinks, custom drinks and syncable settings are included.
+Health Connect imports, the bundled catalog, device permissions, Drive and purchase state stay local.
+Legacy entries without IDs use a content fingerprint; truly identical duplicate legacy rows on one
+device remain local-only. Version timestamps come from device clocks, so correct device time matters.
+
+Non-local connections require HTTPS. Sync is **not end-to-end encrypted**: the configured server
+operator can read the synchronized health and profile data. Logout does not delete server data;
+**Delete account & sync data** removes the account, tokens and records. See [PRIVACY.md](PRIVACY.md)
+and [DATA_DELETION.md](DATA_DELETION.md) for the data and retention details.
 
 ### Release checklist
 

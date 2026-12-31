@@ -449,6 +449,57 @@ class SettingsRepository(private val context: Context) {
             prefs[SettingsKeys.HC_SLEEP_MODE] = settings.hcSleepMode.name
         }
     }
+
+    /**
+     * Applies the syncable subset of a remote settings snapshot. Only the keys that are part
+     * of the sync payload are written; device- and permission-bound state (Health Connect
+     * enabled/sleep time, automation, onboarding, what's-new, notification prefs) is never
+     * touched, so a sync cannot activate grants or background rights on this device.
+     */
+    suspend fun applySyncedSettings(settings: com.uc.caffeine.sync.SyncedSettings) {
+        context.dataStore.edit { prefs ->
+            prefs[SettingsKeys.HALF_LIFE_MINUTES] = settings.halfLifeMinutes
+            prefs[SettingsKeys.SLEEP_THRESHOLD_MG] = settings.sleepThresholdMg
+            prefs[SettingsKeys.ABSORPTION_RATE_MINUTES] = settings.absorptionRateMinutes
+            prefs[SettingsKeys.SLEEP_TIME_HOUR] = settings.sleepTimeHour
+            prefs[SettingsKeys.SLEEP_TIME_MINUTE] = settings.sleepTimeMinute
+            prefs[SettingsKeys.THEME_MODE] = settings.themeMode.name
+            prefs[SettingsKeys.USE_DYNAMIC_COLOR] = settings.useDynamicColor
+            prefs[SettingsKeys.EXPRESSIVE_BLUR] = settings.expressiveBlur
+            prefs[SettingsKeys.STICKY_HOME_CHART] = settings.stickyHomeChart
+            prefs[SettingsKeys.HOME_VIEW_MODE] = settings.homeViewMode.name
+            prefs[SettingsKeys.USE_24_HOUR_CLOCK] = settings.use24HourClock
+            prefs[SettingsKeys.DATE_FORMAT] = settings.dateFormat.name
+            prefs[SettingsKeys.COLOR_PALETTE] = settings.colorPalette.name
+            prefs[SettingsKeys.APP_FONT] = settings.appFont.name
+            prefs[SettingsKeys.USE_SYSTEM_TIME_ZONE] = settings.useSystemTimeZone
+            prefs[SettingsKeys.TIME_ZONE_ID] = settings.timeZoneId
+            prefs[SettingsKeys.CYP1A2_GENOTYPE] = settings.cyp1a2Genotype.name
+            prefs[SettingsKeys.AHR_GENOTYPE] = settings.ahrGenotype.name
+            prefs[SettingsKeys.HORMONAL_STATUS] = settings.hormonalStatus.name
+            val pf = settings.profileFactors
+            if (pf.ageBucket != null) prefs[SettingsKeys.PROFILE_AGE_BUCKET] = pf.ageBucket else prefs.remove(SettingsKeys.PROFILE_AGE_BUCKET)
+            prefs[SettingsKeys.PROFILE_WEIGHT_VALUE] = pf.weightValue
+            prefs[SettingsKeys.PROFILE_WEIGHT_UNIT] = pf.weightUnit
+            if (pf.hasInsomnia != null) prefs[SettingsKeys.PROFILE_HAS_INSOMNIA] = pf.hasInsomnia.toString() else prefs.remove(SettingsKeys.PROFILE_HAS_INSOMNIA)
+            if (pf.smokingHabit != null) prefs[SettingsKeys.PROFILE_SMOKING_HABIT] = pf.smokingHabit else prefs.remove(SettingsKeys.PROFILE_SMOKING_HABIT)
+            if (pf.heavyAlcohol != null) prefs[SettingsKeys.PROFILE_HEAVY_ALCOHOL] = pf.heavyAlcohol.toString() else prefs.remove(SettingsKeys.PROFILE_HEAVY_ALCOHOL)
+            if (pf.heavyCaffeine != null) prefs[SettingsKeys.PROFILE_HEAVY_CAFFEINE] = pf.heavyCaffeine.toString() else prefs.remove(SettingsKeys.PROFILE_HEAVY_CAFFEINE)
+            if (pf.liverDisease != null) prefs[SettingsKeys.PROFILE_LIVER_DISEASE] = pf.liverDisease else prefs.remove(SettingsKeys.PROFILE_LIVER_DISEASE)
+            prefs[SettingsKeys.PROFILE_MEDICATIONS] = pf.medications
+            prefs[SettingsKeys.HC_SLEEP_MODE] = settings.hcSleepMode.name
+            prefs[SettingsKeys.CAFFEINE_COACH_ENABLED] = settings.caffeineCoachEnabled
+            prefs[SettingsKeys.COACH_TOLERANCE_ENABLED] = settings.coachToleranceEnabled
+            prefs[SettingsKeys.COACH_TOLERANCE_SEED_MG] =
+                settings.coachToleranceSeedMg.coerceIn(0, CaffeineTolerance.MAX_SEED_MG_PER_DAY)
+            prefs[SettingsKeys.RECENT_SERVINGS_COUNT] = settings.recentServingsCount.coerceIn(0, MAX_RECENT_SERVINGS)
+            prefs[SettingsKeys.DEFAULT_DURATION_MINUTES] = coerceConsumptionDuration(settings.defaultDurationMinutes)
+            prefs[SettingsKeys.CATEGORY_DURATION_MINUTES] = encodeDurationMap(settings.categoryDurationMinutes)
+            prefs[SettingsKeys.DRINK_DURATION_MINUTES] = encodeDurationMap(settings.drinkDurationMinutes)
+            prefs[SettingsKeys.WEEKLY_SLEEP_ROTA_ENABLED] = settings.weeklySleepRotaEnabled
+            prefs[SettingsKeys.WEEKLY_SLEEP_ROTA] = encodeWeeklySleepRota(settings.weeklySleepRota)
+        }
+    }
 }
 
 internal fun Preferences.toUserSettings(defaultSettings: UserSettings): UserSettings {

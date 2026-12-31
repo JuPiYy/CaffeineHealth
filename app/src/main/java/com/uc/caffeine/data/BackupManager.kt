@@ -45,6 +45,10 @@ class BackupManager(
                 put("startedAtMillis", entry.startedAtMillis)
                 put("durationMinutes", entry.durationMinutes)
                 entry.healthConnectRecordId?.let { put("healthConnectRecordId", it) }
+                // Optional, additive: keeps sync identity across devices on restore so a
+                // restored history merges instead of duplicating. Old backups lack it.
+                // Health-Connect imports never carry a sync identity, even if one exists.
+                entry.syncUuid?.takeIf { entry.healthConnectRecordId == null }?.let { put("syncUuid", it) }
             })
         }
         root.put("consumptionLog", logArray)
@@ -139,15 +143,20 @@ class BackupManager(
             presetDao.deleteCustomPresets()
         }
 
-        val existingKeys = if (mode == ImportMode.MERGE) {
-            logDao.getAllEntriesOnce().map { "${it.startedAtMillis}|${it.drinkName}" }.toSet()
-        } else emptySet()
+        val existingEntries = if (mode == ImportMode.MERGE) logDao.getAllEntriesOnce() else emptyList()
+        val existingKeys = existingEntries.map { "${it.startedAtMillis}|${it.drinkName}" }.toMutableSet()
+        val existingSyncIds = existingEntries.mapNotNull { it.syncUuid }.toMutableSet()
 
         val logArray = root.optJSONArray("consumptionLog") ?: JSONArray()
         for (i in 0 until logArray.length()) {
             val obj = logArray.getJSONObject(i)
             val key = "${obj.getLong("startedAtMillis")}|${obj.getString("drinkName")}"
-            if (key in existingKeys) continue
+            // Newer backups carry their stable identity; old ones use the legacy fingerprint later.
+            // Health-Connect imports never carry a sync identity, even if a backup claims one.
+            val syncUuid = obj.optString("syncUuid").takeIf {
+                it.isNotEmpty() && obj.optString("healthConnectRecordId").isEmpty()
+            }
+            if (key in existingKeys || (syncUuid != null && syncUuid in existingSyncIds)) continue
             logDao.logDrink(
                 ConsumptionEntry(
                     drinkName = obj.getString("drinkName"),
@@ -162,8 +171,11 @@ class BackupManager(
                     startedAtMillis = obj.getLong("startedAtMillis"),
                     durationMinutes = obj.optInt("durationMinutes", 10),
                     healthConnectRecordId = obj.optString("healthConnectRecordId").takeIf { it.isNotEmpty() },
+                    syncUuid = syncUuid,
                 )
             )
+            existingKeys += key
+            if (syncUuid != null) existingSyncIds += syncUuid
         }
 
         val settingsObj = root.optJSONObject("settings")

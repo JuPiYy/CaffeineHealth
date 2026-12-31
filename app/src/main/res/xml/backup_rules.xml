@@ -2,6 +2,9 @@
 <full-backup-content>
     <!-- Preferences DataStore lives in files/datastore, not shared_prefs.
          An allowlist excludes Room and future billing/preview/identity files.
-         Play-private state must use noBackupFilesDir, never user_settings. -->
+         Play-private state must use noBackupFilesDir, never user_settings.
+         Multi-device sync state (server URL, device id, Keystore-encrypted token in the
+         "caffeine_sync"/"caffeine_sync_secure" shared prefs) is NOT included here and is
+         therefore excluded from backups by this allowlist. -->
     <include domain="file" path="datastore/user_settings.preferences_pb" />
 </full-backup-content>

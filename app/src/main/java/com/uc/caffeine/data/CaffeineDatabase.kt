@@ -11,18 +11,20 @@ import com.uc.caffeine.data.dao.ConsumptionLogDao
 import com.uc.caffeine.data.dao.DismissedHcRecordDao
 import com.uc.caffeine.data.dao.DrinkPresetDao
 import com.uc.caffeine.data.dao.DrinkUnitDao
+import com.uc.caffeine.data.dao.SyncMetaDao
 import com.uc.caffeine.data.model.ConsumptionEntry
 import com.uc.caffeine.data.model.DismissedHealthConnectRecord
 import com.uc.caffeine.data.model.DrinkPreset
 import com.uc.caffeine.data.model.DrinkUnit
+import com.uc.caffeine.data.model.SyncMeta
 import com.uc.caffeine.data.model.defaultDrinkPresets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Database(
-    entities = [DrinkPreset::class, DrinkUnit::class, ConsumptionEntry::class, DismissedHealthConnectRecord::class],
-    version = 14,
+    entities = [DrinkPreset::class, DrinkUnit::class, ConsumptionEntry::class, DismissedHealthConnectRecord::class, SyncMeta::class],
+    version = 15,
     exportSchema = false
 )
 abstract class CaffeineDatabase : RoomDatabase() {
@@ -31,6 +33,7 @@ abstract class CaffeineDatabase : RoomDatabase() {
     abstract fun drinkUnitDao(): DrinkUnitDao
     abstract fun consumptionLogDao(): ConsumptionLogDao
     abstract fun dismissedHcRecordDao(): DismissedHcRecordDao
+    abstract fun syncMetaDao(): SyncMetaDao
 
     companion object {
         @Volatile
@@ -101,6 +104,30 @@ abstract class CaffeineDatabase : RoomDatabase() {
             }
         }
 
+        // Multi-device sync: stable UUIDs on manual consumption entries plus per-record sync
+        // metadata/tombstones. Existing rows keep NULL — the sync engine assigns deterministic
+        // content-fingerprint ids to legacy rows at first sync, so identical old histories
+        // restored on two devices converge instead of duplicating. Custom drinks are identified
+        // by their backup-stable itemId and need no new column. Health-Connect imports and the
+        // bundled catalog stay local.
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE consumption_log ADD COLUMN syncUuid TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sync_meta` (" +
+                        "`collection` TEXT NOT NULL, " +
+                        "`recordId` TEXT NOT NULL, " +
+                        "`updatedAtMillis` INTEGER NOT NULL, " +
+                        "`revision` INTEGER NOT NULL, " +
+                        "`deviceId` TEXT NOT NULL, " +
+                        "`changeId` TEXT NOT NULL, " +
+                        "`deleted` INTEGER NOT NULL, " +
+                        "`contentHash` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`collection`, `recordId`))"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): CaffeineDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -108,7 +135,7 @@ abstract class CaffeineDatabase : RoomDatabase() {
                     CaffeineDatabase::class.java,
                     "caffeine_database"
                 )
-                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                    .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

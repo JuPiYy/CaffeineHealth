@@ -65,6 +65,7 @@ internal fun MyDataSettingsScreen(
     val userSettings by viewModel.userSettings.collectAsStateWithLifecycle()
     val myDataState by viewModel.myDataState.collectAsStateWithLifecycle()
     val pendingImportJson by viewModel.pendingImportJson.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val unknownErrorText = stringResource(R.string.my_data_export_error_unknown)
@@ -162,6 +163,19 @@ internal fun MyDataSettingsScreen(
             cloudBackup = {
                 viewModel.distributionServices.distributionUi.CloudBackupSettings(onRestore = viewModel::prepareBackupImport)
             },
+            syncSection = {
+                SyncSettingsSection(
+                    state = syncState,
+                    userSettings = userSettings,
+                    onServerUrlChange = viewModel::syncServerUrlChanged,
+                    onRegister = viewModel::syncRegister,
+                    onLogin = viewModel::syncLogin,
+                    onLogout = viewModel::syncLogout,
+                    onSyncNow = viewModel::syncNow,
+                    onAutoSyncChange = viewModel::syncSetAutoSync,
+                    onDeleteAccount = viewModel::syncDeleteAccount,
+                )
+            },
         )
         SnackbarHost(
             hostState = snackbarHostState,
@@ -180,6 +194,7 @@ private fun MyDataSettingsContent(
     onImportClick: () -> Unit,
     onBack: () -> Unit,
     cloudBackup: @Composable () -> Unit = {},
+    syncSection: @Composable () -> Unit = {},
 ) {
     SettingsPageScaffold(
         title = stringResource(R.string.settings_my_data_title),
@@ -216,6 +231,8 @@ private fun MyDataSettingsContent(
             }
 
             cloudBackup()
+
+            syncSection()
 
             if (isWorking) {
                 LoadingIndicator(

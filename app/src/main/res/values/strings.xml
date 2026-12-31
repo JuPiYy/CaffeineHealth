@@ -238,6 +238,37 @@
     <string name="my_data_export_error_unknown">Unknown error</string>
     <string name="my_data_import_could_not_read">Could not read file</string>
 
+    <!-- Multi-device sync (My Data settings) -->
+    <string name="sync_section_title">Multi-device sync</string>
+    <string name="sync_server_url_label">Server URL</string>
+    <string name="sync_server_url_placeholder">https://sync.example.com</string>
+    <string name="sync_email_label">Email</string>
+    <string name="sync_password_label">Password</string>
+    <string name="sync_register_action">Create account</string>
+    <string name="sync_register_summary">Register on your sync server</string>
+    <string name="sync_login_action">Log in</string>
+    <string name="sync_login_summary">Connect this device to your sync account</string>
+    <string name="sync_logout_action">Log out</string>
+    <string name="sync_now_action">Sync now</string>
+    <string name="sync_now_summary">Send your data and apply the server\'s merged snapshot</string>
+    <string name="sync_auto_title">Automatic sync</string>
+    <string name="sync_auto_summary">Sync periodically in the background while logged in</string>
+    <string name="sync_logged_in_as">Logged in as %1$s</string>
+    <string name="sync_status_never">Not synced yet</string>
+    <string name="sync_status_last">Last sync: %1$s</string>
+    <string name="sync_error_network">Network error — check the server URL and your connection</string>
+    <string name="sync_error_auth">Login failed or session expired — please log in again</string>
+    <string name="sync_error_invalid_url">Invalid server URL — HTTPS is required (plain HTTP only for local servers)</string>
+    <string name="sync_error_server">Server error (HTTP %1$d)</string>
+    <string name="sync_error_server_generic">Server error</string>
+    <string name="sync_error_invalid_response">Unexpected response from the server</string>
+    <string name="sync_error_not_logged_in">Not logged in</string>
+    <string name="sync_delete_account_action">Delete account &amp; sync data</string>
+    <string name="sync_delete_account_summary">Permanently delete the server account and all synced data</string>
+    <string name="sync_delete_account_dialog_title">Delete sync account?</string>
+    <string name="sync_delete_account_dialog_text">This permanently deletes your account, tokens and ALL synced data on the server. Logging out alone does not delete anything. Your local app data stays on this device. This cannot be undone.</string>
+    <string name="sync_delete_account_confirm">Delete everything</string>
+
     <!-- Save action (reused) -->
     <string name="action_save">Save</string>
 

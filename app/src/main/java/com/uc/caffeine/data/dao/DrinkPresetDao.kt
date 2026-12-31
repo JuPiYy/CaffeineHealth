@@ -60,4 +60,9 @@ interface DrinkPresetDao {
     // just bring it back.
     @Query("DELETE FROM drink_presets WHERE id = :id AND isCustom = 1")
     suspend fun deleteCustomPreset(id: Int)
+
+    // --- Multi-device sync: custom drinks are identified by their backup-stable itemId ---
+
+    @Query("SELECT * FROM drink_presets WHERE itemId = :itemId AND isCustom = 1 LIMIT 1")
+    suspend fun getCustomPresetByItemId(itemId: String): DrinkPreset?
 }

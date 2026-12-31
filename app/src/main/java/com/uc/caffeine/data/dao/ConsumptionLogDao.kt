@@ -3,6 +3,7 @@ package com.uc.caffeine.data.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import com.uc.caffeine.data.model.ConsumptionEntry
 import com.uc.caffeine.data.model.RecentDrink
 import kotlinx.coroutines.flow.Flow
@@ -149,4 +150,21 @@ interface ConsumptionLogDao {
         LIMIT :limit
     """)
     fun getRecentlyUsedDrinks(limit: Int): Flow<List<RecentDrink>>
+
+    // --- Multi-device sync (manual entries only; Health Connect imports stay local) ---
+
+    @Query("SELECT * FROM consumption_log WHERE healthConnectRecordId IS NULL")
+    suspend fun getManualEntriesOnce(): List<ConsumptionEntry>
+
+    @Query("UPDATE consumption_log SET syncUuid = :uuid WHERE id = :entryId")
+    suspend fun setSyncUuid(entryId: Int, uuid: String)
+
+    @Query("SELECT * FROM consumption_log WHERE syncUuid = :uuid LIMIT 1")
+    suspend fun getEntryBySyncUuid(uuid: String): ConsumptionEntry?
+
+    @Update
+    suspend fun updateEntry(entry: ConsumptionEntry)
+
+    @Query("DELETE FROM consumption_log WHERE syncUuid = :uuid AND healthConnectRecordId IS NULL")
+    suspend fun deleteManualEntryBySyncUuid(uuid: String)
 }
