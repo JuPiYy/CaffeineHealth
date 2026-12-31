@@ -28,6 +28,9 @@ data class SyncSummary(val pushed: Int, val received: Int)
  * means a local addition/edit, a missing row with a live meta means a local delete
  * (tombstone). Records applied from a remote snapshot are written together with the remote
  * tuple and the post-apply hash, so they are never re-detected as new local changes.
+ * The settings singleton is the one exception on a device that has never synced: untouched
+ * factory defaults are not a local change, so a fresh device uploads no settings record and
+ * bootstraps from the authoritative remote snapshot instead of overwriting it (issue #3).
  *
  * Edits that happen while the network call is in flight are re-detected inside the same
  * Room transaction that applies the remote response, so they participate in the conflict
@@ -165,7 +168,8 @@ class SyncEngine(
             buildList {
                 addAll(detectConsumptionChanges(nowMillis, deviceId))
                 addAll(detectCustomDrinkChanges(nowMillis, deviceId))
-                add(detectSettingsChange(nowMillis, deviceId))
+                // Null on a fresh device with untouched defaults: nothing to upload (issue #3).
+                detectSettingsChange(nowMillis, deviceId)?.let { add(it) }
             }
         }
 
@@ -270,11 +274,20 @@ class SyncEngine(
         return records
     }
 
-    private suspend fun detectSettingsChange(nowMillis: Long, deviceId: String): SyncRecord {
+    /**
+     * Returns null when there is no local settings change to upload: a device that has never
+     * synced settings and still holds its factory defaults must bootstrap from the
+     * authoritative remote snapshot instead of pushing defaults whose fresh version would
+     * overwrite it (issue #3). The apply path treats a null local record as "no local
+     * change", so an existing remote settings record is applied to the device.
+     */
+    private suspend fun detectSettingsChange(nowMillis: Long, deviceId: String): SyncRecord? {
         val current = settingsRepo.settingsFlow.first()
         val payload = SyncPayloads.settingsPayload(current)
         val hash = payloadHash(payload)
         val meta = metaDao.get(SyncCollections.SETTINGS, SyncPayloads.SETTINGS_RECORD_ID)
+        val defaultHash = payloadHash(SyncPayloads.settingsPayload(settingsRepo.defaultSettings))
+        if (isUntouchedLocalDefaults(meta != null, hash, defaultHash)) return null
         val version = when {
             meta == null || meta.deleted || meta.contentHash != hash ->
                 bump(meta?.version(), nowMillis, deviceId).also {
@@ -389,7 +402,9 @@ class SyncEngine(
     ) {
         val key = SyncCollections.SETTINGS to SyncPayloads.SETTINGS_RECORD_ID
         val remote = remoteByKey[key] ?: return
-        // Fresh re-detection catches settings edits made during the network call.
+        // Fresh re-detection catches settings edits made during the network call. A null
+        // local record is a fresh device with untouched defaults (issue #3): it has no local
+        // change to assert, so shouldApplyRemote lets the remote snapshot bootstrap it.
         val local = detectSettingsChange(nowMillis, deviceId)
         // Exact tie: apply the remote value as well — the server's stored value is
         // authoritative on ties and this is what converges both sides.

@@ -54,6 +54,20 @@ fun shouldApplyRemote(local: SyncRecord?, remote: SyncRecord?): Boolean = when {
     else -> remote.version >= local.version
 }
 
+/**
+ * First-sync bootstrap rule for the settings singleton (issue #3). A device that has never
+ * synced settings (no meta row) whose current payload still equals its factory defaults has
+ * no local change to assert: uploading those defaults with a fresh version would let them
+ * win the version comparison and overwrite the authoritative remote snapshot. When this
+ * returns true the engine uploads no settings record, and the apply path — which treats a
+ * null local record as "no local change" — bootstraps the device from the remote snapshot
+ * instead. A payload differing from the defaults is a genuine pre-first-sync edit and keeps
+ * the normal bump-and-upload conflict behavior; once a meta row exists the device always
+ * participates in the normal conflict rule, whatever the values.
+ */
+fun isUntouchedLocalDefaults(hasMeta: Boolean, contentHash: String, defaultContentHash: String): Boolean =
+    !hasMeta && contentHash == defaultContentHash
+
 /** Next local version: strictly above [previous] so a change always wins over what it replaces. */
 fun nextVersion(previous: SyncVersion?, nowMillis: Long, deviceId: String, changeId: String): SyncVersion {
     val updatedAt = maxOf(nowMillis, (previous?.updatedAtMillis ?: 0L) + 1L)
