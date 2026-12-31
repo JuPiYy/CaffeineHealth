@@ -47,7 +47,7 @@ class SyncFreshDeviceDefaultsTest {
         payloadHash(SyncPayloads.settingsPayload(prefs.toUserSettings(defaults)))
 
     private fun defaultHash(defaults: UserSettings): String =
-        payloadHash(SyncPayloads.settingsPayload(defaults))
+        SyncPayloads.freshDefaultPayloadHash(defaults)
 
     /** The guard exactly as SyncEngine.detectSettingsChange evaluates it when meta == null. */
     private fun guardFires(prefs: MutablePreferences, defaults: UserSettings): Boolean =
@@ -58,20 +58,22 @@ class SyncFreshDeviceDefaultsTest {
         )
 
     @Test
-    fun emptyPreferencesMapToDefaultPayloadHashAcrossLocales() {
-        // The riskiest alignment: toUserSettings falls back to AppDateFormat.fromStorage(null)
-        // (== fromLocale(default locale)) while defaultSettings uses fromLocale directly, and
-        // use24HourClock/timeZoneId fall back to defaultSettings. Verify with real code that a
-        // fresh read hashes identically to the defaults for every date-format branch.
+    fun unchangedLocaleFreshMappingMatchesRawDefaultsHashAcrossLocales() {
+        // Pinning test for the accepted behavior at an unchanged locale: the fresh-preferences
+        // baseline equals the raw defaultSettings payload hash, so the locale fix does not tip
+        // the previously accepted value-based behavior. (The frozen-defaults case after a
+        // locale change is covered by frozenDefaultsAfterLocaleChangeBeforeFirstSyncStillLookUntouched;
+        // this loop re-creates the defaults per locale and therefore cannot see that case.)
         val original = Locale.getDefault()
         try {
             for (locale in listOf(Locale.US, Locale.GERMANY, Locale.JAPAN)) {
                 Locale.setDefault(locale)
                 for (use24HourClock in listOf(false, true)) {
                     val defaults = deviceDefaults(use24HourClock)
-                    assertTrue(
-                        "empty prefs must look untouched (locale=$locale, 24h=$use24HourClock)",
-                        guardFires(mutablePreferencesOf(), defaults),
+                    assertEquals(
+                        "fresh mapping must match raw defaults at an unchanged locale (locale=$locale, 24h=$use24HourClock)",
+                        payloadHash(SyncPayloads.settingsPayload(defaults)),
+                        syncedHash(mutablePreferencesOf(), defaults),
                     )
                 }
             }

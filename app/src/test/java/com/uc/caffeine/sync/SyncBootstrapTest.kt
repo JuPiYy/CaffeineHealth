@@ -1,11 +1,17 @@
 package com.uc.caffeine.sync
 
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.uc.caffeine.data.UserSettings
+import com.uc.caffeine.data.toUserSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+/** Maps empty preferences through the real toUserSettings read path, as a fresh device's settingsFlow emits. */
+private fun freshMappedSettings(defaults: UserSettings): UserSettings =
+    mutablePreferencesOf().toUserSettings(defaults)
 
 /**
  * Regression tests for issue #3: a fresh device (no settings sync meta) must bootstrap from
@@ -32,7 +38,17 @@ class SyncBootstrapTest {
         var metaContentHash: String? = null
 
         fun contentHash(): String = payloadHash(SyncPayloads.settingsPayload(localSettings))
-        fun defaultHash(): String = payloadHash(SyncPayloads.settingsPayload(defaultSettings))
+
+        /** The shared production baseline, exactly as SyncEngine.detectSettingsChange computes it. */
+        fun defaultHash(): String = SyncPayloads.freshDefaultPayloadHash(defaultSettings)
+
+        companion object {
+            /** A fresh device: empty preferences mapped through the real read path, no sync meta. */
+            fun fresh(deviceId: String): FakeDevice {
+                val defaults = UserSettings()
+                return FakeDevice(deviceId, freshMappedSettings(defaults), defaults)
+            }
+        }
     }
 
     /**
@@ -154,7 +170,7 @@ class SyncBootstrapTest {
         server.merge(listOf(aRecord))
 
         // Fresh device B: factory defaults, no sync meta.
-        val deviceB = FakeDevice("device-b", UserSettings())
+        val deviceB = FakeDevice.fresh("device-b")
         assertEquals(300, deviceB.localSettings.halfLifeMinutes)
         assertEquals(60, deviceB.localSettings.sleepThresholdMg)
 
@@ -218,7 +234,7 @@ class SyncBootstrapTest {
         // defaults are still not uploaded — the settings record is seeded by the first
         // genuine edit through the normal path.
         val server = FakeServer()
-        val deviceB = FakeDevice("device-b", UserSettings())
+        val deviceB = FakeDevice.fresh("device-b")
 
         assertNull(detectSettingsChange(deviceB, nowMillis = 1_000))
         server.merge(emptyList())
@@ -239,7 +255,7 @@ class SyncBootstrapTest {
     fun deviceWithSyncMetaAlwaysParticipatesEvenWhenValuesEqualDefaults() {
         // Guard against an over-broad fix: once a meta row exists, the settings record takes
         // part in the normal conflict rule even if the values equal the factory defaults.
-        val device = FakeDevice("device-b", UserSettings())
+        val device = FakeDevice.fresh("device-b")
         device.metaVersion = SyncVersion(5_000, 2, "device-b", "change-old")
         device.metaContentHash = device.contentHash()
         val record = detectSettingsChange(device, nowMillis = 6_000)
@@ -255,7 +271,7 @@ class SyncBootstrapTest {
         val deviceA = FakeDevice("device-a", UserSettings(halfLifeMinutes = 321, sleepThresholdMg = 45))
         server.merge(listOf(detectSettingsChange(deviceA, nowMillis = 1_000)!!))
 
-        val deviceB = FakeDevice("device-b", UserSettings())
+        val deviceB = FakeDevice.fresh("device-b")
         // Outgoing snapshot taken while B is still untouched: no settings record uploaded.
         assertNull(detectSettingsChange(deviceB, nowMillis = 2_000))
         // The user edits a setting while the network call is in flight.
@@ -285,7 +301,7 @@ class SyncBootstrapTest {
         val aRecord = detectSettingsChange(deviceA, nowMillis = 1_000)!!
         server.merge(listOf(aRecord))
 
-        val deviceB = FakeDevice("device-b", UserSettings()) // default values, no meta
+        val deviceB = FakeDevice.fresh("device-b") // default values, no meta
         assertNull(detectSettingsChange(deviceB, nowMillis = 2_000))
         server.merge(emptyList())
         assertTrue(applyRemoteSettingsIfNeeded(deviceB, server.snapshot(), nowMillis = 2_001))
@@ -315,7 +331,7 @@ class SyncBootstrapTest {
         server.merge(listOf(tombstone))
 
         // Fresh untouched device B: uploads nothing, then re-asserts against the tombstone.
-        val deviceB = FakeDevice("device-b", UserSettings())
+        val deviceB = FakeDevice.fresh("device-b")
         assertNull(detectSettingsChange(deviceB, nowMillis = 2_000))
         assertFalse(applyRemoteSettingsIfNeeded(deviceB, server.snapshot(), nowMillis = 2_001))
         assertEquals(300, deviceB.localSettings.halfLifeMinutes)

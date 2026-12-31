@@ -1,5 +1,6 @@
 package com.uc.caffeine.sync
 
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.uc.caffeine.data.AhrGenotype
 import com.uc.caffeine.data.AppColorPalette
 import com.uc.caffeine.data.AppDateFormat
@@ -12,6 +13,7 @@ import com.uc.caffeine.data.MAX_RECENT_SERVINGS
 import com.uc.caffeine.data.ProfileFactors
 import com.uc.caffeine.data.ThemeMode
 import com.uc.caffeine.data.UserSettings
+import com.uc.caffeine.data.toUserSettings
 import com.uc.caffeine.data.model.ConsumptionEntry
 import com.uc.caffeine.data.model.DEFAULT_CONSUMPTION_DURATION_MINUTES
 import com.uc.caffeine.data.model.DrinkPreset
@@ -286,6 +288,27 @@ object SyncPayloads {
             })
         }
     }
+
+    /**
+     * Hash of the settings payload a genuinely fresh device — empty preferences — maps to at
+     * call time, computed through the same [toUserSettings] mapping the settingsFlow read
+     * uses. SyncEngine's first-sync guard compares the current payload hash against this
+     * baseline (issue #3). Deriving the baseline from raw [defaultSettings] instead would
+     * freeze locale-dependent fields: [AppDateFormat.fromStorage] re-evaluates the current
+     * default locale on every read, while defaultSettings.dateFormat was captured at
+     * repository creation, so after a locale change before the first sync (AppLocale.select
+     * under API < 33 sets the default locale and recreates the activity; the activity-scoped
+     * ViewModel/SyncEngine path survives it) the two hashes would diverge and untouched
+     * defaults would be uploaded over newer remote settings.
+     *
+     * Semantics: the baseline moves with the current locale. A persisted synced value equal
+     * to the baseline — including value-equal persisted defaults — is not an edit and is not
+     * uploaded; a persisted value diverging from it (including a DATE_FORMAT left over from
+     * a previous locale) is an explicit stored value and counts as a genuine local deviation
+     * that keeps the normal bump-and-upload conflict path, exactly like any other field.
+     */
+    fun freshDefaultPayloadHash(defaultSettings: UserSettings): String =
+        payloadHash(settingsPayload(mutablePreferencesOf().toUserSettings(defaultSettings)))
 
     /** Parses a remote settings payload; values are coerced exactly like the DataStore read-back.
      *  Throws [SyncException(INVALID_RESPONSE)] if the payload is structurally malformed. */

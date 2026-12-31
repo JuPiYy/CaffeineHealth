@@ -279,14 +279,21 @@ class SyncEngine(
      * synced settings and still holds its factory defaults must bootstrap from the
      * authoritative remote snapshot instead of pushing defaults whose fresh version would
      * overwrite it (issue #3). The apply path treats a null local record as "no local
-     * change", so an existing remote settings record is applied to the device.
+     * change", so an existing remote settings record is applied to the device. The baseline
+     * is the payload a fresh empty-preferences device maps to at detection time
+     * ([SyncPayloads.freshDefaultPayloadHash]), so a locale change before the first sync
+     * cannot diverge the comparison.
      */
     private suspend fun detectSettingsChange(nowMillis: Long, deviceId: String): SyncRecord? {
         val current = settingsRepo.settingsFlow.first()
         val payload = SyncPayloads.settingsPayload(current)
         val hash = payloadHash(payload)
+        // Computed back-to-back with the current read, before any further suspending call,
+        // so both locale-sensitive mappings evaluate the same default locale; deriving the
+        // baseline from raw defaultSettings would freeze dateFormat at repository creation
+        // while fromStorage(null) re-evaluates the current locale on every read.
+        val defaultHash = SyncPayloads.freshDefaultPayloadHash(settingsRepo.defaultSettings)
         val meta = metaDao.get(SyncCollections.SETTINGS, SyncPayloads.SETTINGS_RECORD_ID)
-        val defaultHash = payloadHash(SyncPayloads.settingsPayload(settingsRepo.defaultSettings))
         if (isUntouchedLocalDefaults(meta != null, hash, defaultHash)) return null
         val version = when {
             meta == null || meta.deleted || meta.contentHash != hash ->
