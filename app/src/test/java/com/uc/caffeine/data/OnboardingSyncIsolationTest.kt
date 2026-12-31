@@ -113,13 +113,18 @@ class OnboardingSyncIsolationTest {
 
     @Test
     fun freshDevice_withPersistedFactoryDefaults_remoteApplyDoesNotChangeOnboarding() {
-        // Exact combined state: factory defaults persisted locally, no explicit flag. No
-        // released writer persists these keys without also writing ONBOARDING_COMPLETE, so
-        // only new code that persists bare defaults (e.g. issue #3's) can create this state.
-        // The key set is indistinguishable from a genuine legacy install, and value-based
-        // checks are unsound because users can store default values through the settings UI;
-        // whoever persists such defaults must therefore also persist an explicit
-        // ONBOARDING_COMPLETE=false on never-onboarded devices.
+        // Exact combined state: factory defaults persisted locally, no explicit flag. In the
+        // released fresh-device UI flow these keys are written only by onboarding completion
+        // or backup import (both also write ONBOARDING_COMPLETE) or from Main settings
+        // screens a fresh device without history cannot reach, and onboarding answers stay
+        // in memory until completion — so this state requires some writer that persists bare
+        // defaults without the flag. That is a conditional invariant about any such writer,
+        // not a claim about a specific diff: issue #3's current production changes do not
+        // persist bare defaults (they read settingsFlow and write Room sync_meta), so no
+        // issue #3 production change is required. The key set is indistinguishable from a
+        // genuine legacy install, and value-based checks are unsound because users can store
+        // default values through the settings UI; any writer that persists such defaults
+        // must also persist an explicit ONBOARDING_COMPLETE=false on never-onboarded devices.
         val prefs = mutablePreferencesOf()
         prefs[SettingsKeys.HALF_LIFE_MINUTES] = 300
         prefs[SettingsKeys.SLEEP_THRESHOLD_MG] = 60
