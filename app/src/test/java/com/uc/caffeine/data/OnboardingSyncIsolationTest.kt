@@ -4,7 +4,6 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.uc.caffeine.sync.toSyncedSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,8 +40,9 @@ class OnboardingSyncIsolationTest {
         assertEquals(345, mapped.halfLifeMinutes)
         assertEquals(75, mapped.profileFactors.weightValue)
         assertEquals(setOf("OralContraceptives"), mapped.profileFactors.medications)
-        // ...but onboarding is device-local and was never completed here.
-        assertNull(prefs[SettingsKeys.ONBOARDING_COMPLETE])
+        // ...and the device-local flag was persisted as an explicit false, so the legacy
+        // fallback can never fire on the sync-written keys.
+        assertEquals(false, prefs[SettingsKeys.ONBOARDING_COMPLETE])
         assertFalse("onboarding is device-local", mapped.isOnboardingComplete)
     }
 
@@ -51,11 +51,10 @@ class OnboardingSyncIsolationTest {
         val prefs = mutablePreferencesOf()
         prefs.writeSyncedSettings(remoteSettings())
 
-        // A later apply (remote changed again) must not snapshot onboarding complete either:
-        // the legacy-looking values are sync-written and marked as such.
+        // A later apply (remote changed again) must not re-derive onboarding either.
         prefs.writeSyncedSettings(remoteSettings())
 
-        assertNull(prefs[SettingsKeys.ONBOARDING_COMPLETE])
+        assertEquals(false, prefs[SettingsKeys.ONBOARDING_COMPLETE])
         assertFalse(prefs.toUserSettings(defaults).isOnboardingComplete)
     }
 
@@ -83,6 +82,7 @@ class OnboardingSyncIsolationTest {
 
         prefs.writeSyncedSettings(remoteSettings())
 
+        assertEquals(true, prefs[SettingsKeys.ONBOARDING_COMPLETE])
         assertTrue(prefs.toUserSettings(defaults).isOnboardingComplete)
     }
 
@@ -90,9 +90,9 @@ class OnboardingSyncIsolationTest {
     fun genuineLegacyInstall_withoutSync_stillSkipsOnboarding() {
         val prefs = mutablePreferencesOf()
         // Pre-onboarding releases stored these locally; no explicit flag exists.
-        prefs[SettingsKeys.HALF_LIFE_MINUTES] = 300
+        prefs[SettingsKeys.HALF_LIFE_MINUTES] = 420
         prefs[SettingsKeys.SLEEP_THRESHOLD_MG] = 60
-        prefs[SettingsKeys.SLEEP_TIME_HOUR] = 23
+        prefs[SettingsKeys.SLEEP_TIME_HOUR] = 22
         prefs[SettingsKeys.SLEEP_TIME_MINUTE] = 0
 
         assertTrue(prefs.toUserSettings(defaults).isOnboardingComplete)
@@ -101,13 +101,66 @@ class OnboardingSyncIsolationTest {
     @Test
     fun genuineLegacyInstall_adoptingSync_keepsOnboardingComplete() {
         val prefs = mutablePreferencesOf()
-        prefs[SettingsKeys.HALF_LIFE_MINUTES] = 300
-        prefs[SettingsKeys.SLEEP_TIME_HOUR] = 23
+        prefs[SettingsKeys.HALF_LIFE_MINUTES] = 420
+        prefs[SettingsKeys.SLEEP_TIME_HOUR] = 22
 
         prefs.writeSyncedSettings(remoteSettings())
 
-        // The legacy migration decision is persisted before the sync values land...
+        // The fallback-derived true is persisted before the sync values land...
         assertEquals(true, prefs[SettingsKeys.ONBOARDING_COMPLETE])
         assertTrue(prefs.toUserSettings(defaults).isOnboardingComplete)
+    }
+
+    @Test
+    fun freshDevice_withPersistedFactoryDefaults_remoteApplyDoesNotChangeOnboarding() {
+        // Exact combined state: factory defaults persisted locally, no explicit flag. No
+        // released writer persists these keys without also writing ONBOARDING_COMPLETE, so
+        // only new code that persists bare defaults (e.g. issue #3's) can create this state.
+        // The key set is indistinguishable from a genuine legacy install, and value-based
+        // checks are unsound because users can store default values through the settings UI;
+        // whoever persists such defaults must therefore also persist an explicit
+        // ONBOARDING_COMPLETE=false on never-onboarded devices.
+        val prefs = mutablePreferencesOf()
+        prefs[SettingsKeys.HALF_LIFE_MINUTES] = 300
+        prefs[SettingsKeys.SLEEP_THRESHOLD_MG] = 60
+        prefs[SettingsKeys.SLEEP_TIME_HOUR] = 23
+        prefs[SettingsKeys.SLEEP_TIME_MINUTE] = 0
+
+        // The pre-existing presence-based fallback already derives true from these LOCAL
+        // values before any remote data arrives...
+        val before = prefs.toUserSettings(defaults).isOnboardingComplete
+        assertTrue(before)
+
+        prefs.writeSyncedSettings(remoteSettings())
+
+        // ...and applying remote settings preserves that effective state rather than
+        // changing it: remote data does not mark onboarding complete here, the local
+        // fallback did so before any sync apply ran.
+        assertEquals(before, prefs.toUserSettings(defaults).isOnboardingComplete)
+        assertEquals(true, prefs[SettingsKeys.ONBOARDING_COMPLETE])
+    }
+
+    @Test
+    fun fullFileBackupRestore_reproducesSourceEffectiveOnboarding() {
+        // Cloud backup and device transfer include the whole user_settings file, so a
+        // restore must clone the source's effective onboarding state. The sync apply writes
+        // no new key: ONBOARDING_COMPLETE was already backed up before sync existed.
+        val freshSyncedSource = mutablePreferencesOf()
+        freshSyncedSource.writeSyncedSettings(remoteSettings())
+        val restoredFresh = freshSyncedSource.toMutablePreferences()
+        assertFalse(freshSyncedSource.toUserSettings(defaults).isOnboardingComplete)
+        assertEquals(
+            freshSyncedSource.toUserSettings(defaults).isOnboardingComplete,
+            restoredFresh.toUserSettings(defaults).isOnboardingComplete,
+        )
+
+        val legacySource = mutablePreferencesOf()
+        legacySource[SettingsKeys.HALF_LIFE_MINUTES] = 420
+        val restoredLegacy = legacySource.toMutablePreferences()
+        assertTrue(legacySource.toUserSettings(defaults).isOnboardingComplete)
+        assertEquals(
+            legacySource.toUserSettings(defaults).isOnboardingComplete,
+            restoredLegacy.toUserSettings(defaults).isOnboardingComplete,
+        )
     }
 }

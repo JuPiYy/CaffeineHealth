@@ -39,11 +39,6 @@ object SettingsKeys {
     val USE_SYSTEM_TIME_ZONE = booleanPreferencesKey("use_system_time_zone")
     val TIME_ZONE_ID = stringPreferencesKey("time_zone_id")
     val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
-    // Device-local marker that synced settings have been applied on this device. Written only
-    // by applySyncedSettings and never part of the sync payload, so the legacy-install
-    // heuristic in toUserSettings can tell sync-written values apart from a genuine
-    // pre-onboarding install.
-    val SYNCED_SETTINGS_APPLIED = booleanPreferencesKey("synced_settings_applied")
     val CYP1A2_GENOTYPE = stringPreferencesKey("cyp1a2_genotype")
     val AHR_GENOTYPE = stringPreferencesKey("ahr_genotype")
     val HORMONAL_STATUS = stringPreferencesKey("hormonal_status")
@@ -458,8 +453,9 @@ class SettingsRepository(private val context: Context) {
     /**
      * Applies the syncable subset of a remote settings snapshot; see [writeSyncedSettings].
      * Device- and permission-bound state (Health Connect enabled/sleep time, automation,
-     * onboarding, what's-new, notification prefs) is never touched, so a sync cannot
-     * activate grants or background rights on this device.
+     * what's-new, notification prefs) is never touched, so a sync cannot activate grants or
+     * background rights on this device. Onboarding keeps its current local value: the
+     * effective flag is only made explicit (when absent) so remote values cannot re-derive it.
      */
     suspend fun applySyncedSettings(settings: com.uc.caffeine.sync.SyncedSettings) {
         context.dataStore.edit { prefs ->
@@ -486,11 +482,10 @@ internal fun Preferences.toUserSettings(defaultSettings: UserSettings): UserSett
         // the system zone, which fixes the "app zone froze while travelling" report.
         useSystemTimeZone = this[SettingsKeys.USE_SYSTEM_TIME_ZONE] ?: defaultSettings.useSystemTimeZone,
         timeZoneId = this[SettingsKeys.TIME_ZONE_ID] ?: defaultSettings.timeZoneId,
-        // Onboarding is device-local. The legacy-install heuristic must not fire on values
-        // sync wrote to this device (marked by SYNCED_SETTINGS_APPLIED); only a genuine
-        // pre-onboarding local install falls back to it.
-        isOnboardingComplete = this[SettingsKeys.ONBOARDING_COMPLETE]
-            ?: (hasLegacyProfilePrefs && this[SettingsKeys.SYNCED_SETTINGS_APPLIED] != true),
+        // Legacy-install fallback. It only ever evaluates locally-written values: the flag is
+        // absent solely on devices where synced settings were never applied, because
+        // writeSyncedSettings persists the effective flag before writing any remote keys.
+        isOnboardingComplete = this[SettingsKeys.ONBOARDING_COMPLETE] ?: hasLegacyProfilePrefs,
         profileFactors = this.toProfileFactors(),
         cyp1a2Genotype = Cyp1a2Genotype.fromStorage(this[SettingsKeys.CYP1A2_GENOTYPE]),
         ahrGenotype = AhrGenotype.fromStorage(this[SettingsKeys.AHR_GENOTYPE]),
@@ -574,21 +569,19 @@ fun Preferences.toProfileFactors(): ProfileFactors {
  * the sync payload are written; device- and permission-bound state (Health Connect
  * enabled/sleep time, automation, what's-new, notification prefs) is never touched.
  *
- * Onboarding stays device-local: [SettingsKeys.SYNCED_SETTINGS_APPLIED] marks the values sync
- * wrote so the legacy-install heuristic in [toUserSettings] cannot fire on them. Before the
- * sync values land, a genuine legacy install (local pre-onboarding values, no explicit flag,
- * no earlier sync apply) has its completion persisted, so adopting sync cannot flip such a
- * device back into onboarding. The unfixed sync never shipped, so legacy-looking values
- * without the marker can only come from genuine local use.
+ * Onboarding stays device-local: before any remote key lands, the current effective
+ * onboarding flag is persisted when absent. A fresh device gets an explicit false, which
+ * shadows the legacy-install fallback in [toUserSettings] on the sync-written keys; a
+ * genuine pre-onboarding install keeps its fallback-derived true as an explicit value, so
+ * adopting sync can never flip it back into onboarding. After the first apply the flag is
+ * always explicit, so sync-written values can never re-derive onboarding state through the
+ * fallback. This writes no new key: ONBOARDING_COMPLETE is the same key cloud backup and
+ * device transfer already covered before sync existed.
  */
 internal fun MutablePreferences.writeSyncedSettings(settings: com.uc.caffeine.sync.SyncedSettings) {
-    if (this[SettingsKeys.ONBOARDING_COMPLETE] == null &&
-        hasLegacyProfilePrefs() &&
-        this[SettingsKeys.SYNCED_SETTINGS_APPLIED] != true
-    ) {
-        this[SettingsKeys.ONBOARDING_COMPLETE] = true
+    if (this[SettingsKeys.ONBOARDING_COMPLETE] == null) {
+        this[SettingsKeys.ONBOARDING_COMPLETE] = hasLegacyProfilePrefs()
     }
-    this[SettingsKeys.SYNCED_SETTINGS_APPLIED] = true
     this[SettingsKeys.HALF_LIFE_MINUTES] = settings.halfLifeMinutes
     this[SettingsKeys.SLEEP_THRESHOLD_MG] = settings.sleepThresholdMg
     this[SettingsKeys.ABSORPTION_RATE_MINUTES] = settings.absorptionRateMinutes
