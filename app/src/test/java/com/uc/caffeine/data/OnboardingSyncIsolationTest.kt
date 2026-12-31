@@ -112,6 +112,25 @@ class OnboardingSyncIsolationTest {
     }
 
     @Test
+    fun explicitFalseFlag_andLegacyKey_applyingSyncedSettings_preservesFalse() {
+        // Explicit false plus a legacy key BEFORE the first sync apply: the apply must leave
+        // the explicitly present false untouched (writeSyncedSettings only persists the flag
+        // when absent). The deviating half-life value prevents masking by remote defaults.
+        val prefs = mutablePreferencesOf()
+        prefs[SettingsKeys.ONBOARDING_COMPLETE] = false
+        prefs[SettingsKeys.HALF_LIFE_MINUTES] = 420
+
+        assertFalse(prefs.toUserSettings(defaults).isOnboardingComplete)
+
+        prefs.writeSyncedSettings(remoteSettings())
+
+        val mapped = prefs.toUserSettings(defaults)
+        assertEquals(345, mapped.halfLifeMinutes) // the remote values really landed
+        assertEquals(false, prefs[SettingsKeys.ONBOARDING_COMPLETE])
+        assertFalse(mapped.isOnboardingComplete)
+    }
+
+    @Test
     fun freshDevice_withPersistedFactoryDefaults_remoteApplyDoesNotChangeOnboarding() {
         // Exact combined state: factory defaults persisted locally, no explicit flag. In the
         // released fresh-device UI flow these keys are written only by onboarding completion
