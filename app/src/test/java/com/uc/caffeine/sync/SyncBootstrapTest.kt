@@ -274,6 +274,36 @@ class SyncBootstrapTest {
     }
 
     @Test
+    fun defaultValuedDeviceBootstrapsThenPostSyncEditWinsNormally() {
+        // Whether the default values come from a never-touched device or an explicit
+        // default-profile onboarding skip, the synced payload is identical (verified with
+        // real mapping code in SyncFreshDeviceDefaultsTest), so both bootstrap from the
+        // remote snapshot. The bootstrap is reversible: any edit after it goes through the
+        // normal meta-present conflict path and wins when newer.
+        val server = FakeServer()
+        val deviceA = FakeDevice("device-a", UserSettings(halfLifeMinutes = 321, sleepThresholdMg = 45))
+        val aRecord = detectSettingsChange(deviceA, nowMillis = 1_000)!!
+        server.merge(listOf(aRecord))
+
+        val deviceB = FakeDevice("device-b", UserSettings()) // default values, no meta
+        assertNull(detectSettingsChange(deviceB, nowMillis = 2_000))
+        server.merge(emptyList())
+        assertTrue(applyRemoteSettingsIfNeeded(deviceB, server.snapshot(), nowMillis = 2_001))
+        assertEquals(321, deviceB.localSettings.halfLifeMinutes)
+        assertEquals(45, deviceB.localSettings.sleepThresholdMg)
+
+        // Post-bootstrap edit: meta exists now, so the normal conflict path applies.
+        deviceB.localSettings = UserSettings(halfLifeMinutes = 333, sleepThresholdMg = 45)
+        val outgoing = detectSettingsChange(deviceB, nowMillis = 3_000)
+        assertTrue(outgoing != null)
+        assertTrue(outgoing!!.version > aRecord.version)
+        server.merge(listOf(outgoing))
+        val serverValues = SyncPayloads.parseSettingsPayload(server.settingsRecord().payload!!)
+        assertEquals(333, serverValues.halfLifeMinutes)
+        assertEquals(45, serverValues.sleepThresholdMg)
+    }
+
+    @Test
     fun remoteSettingsTombstoneStillReassertsLocalSettings() {
         // Existing tombstone semantics are preserved: a remote settings tombstone must never
         // wipe local settings; the device re-asserts them with a strictly higher version.
