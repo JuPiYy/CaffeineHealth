@@ -81,6 +81,71 @@ class SyncFreshDeviceDefaultsTest {
     }
 
     @Test
+    fun frozenDefaultsAfterLocaleChangeBeforeFirstSyncStillLookUntouched() {
+        // Regression for the locale follow-up of issue #3: SettingsRepository.defaultSettings
+        // captures dateFormat at repository creation, while AppDateFormat.fromStorage(null)
+        // re-evaluates the current default locale on every read. After a locale change before
+        // the first settings sync (AppLocale.select under API < 33 does Locale.setDefault +
+        // activity.recreate, and the activity-scoped ViewModel/SyncEngine path survives it),
+        // a fresh device's current read and the default baseline must still hash identically
+        // so the guard fires and the device bootstraps instead of uploading defaults over
+        // newer remote settings.
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val frozenDefaults = deviceDefaults() // captured under US, as at repository creation
+            assertEquals(AppDateFormat.MONTH_DAY_YEAR, frozenDefaults.dateFormat)
+            Locale.setDefault(Locale.GERMANY) // locale change before the first sync
+            val freshPrefs = mutablePreferencesOf() // fresh device: empty prefs, no sync meta
+            assertEquals(AppDateFormat.DAY_MONTH_YEAR, freshPrefs.toUserSettings(frozenDefaults).dateFormat)
+            assertTrue(
+                "a fresh device after a locale change must still look untouched",
+                guardFires(freshPrefs, frozenDefaults),
+            )
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
+
+    @Test
+    fun persistedDateFormatEqualToCurrentLocaleBaselineAfterLocaleChangeStillLooksUntouched() {
+        // DATE_FORMAT semantics: the baseline is what a fresh empty-preferences device maps
+        // to under the CURRENT locale. A persisted value equal to that baseline is not a
+        // genuine edit and must not be uploaded.
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val frozenDefaults = deviceDefaults()
+            Locale.setDefault(Locale.GERMANY)
+            val prefs = mutablePreferencesOf()
+            prefs[SettingsKeys.DATE_FORMAT] = AppDateFormat.DAY_MONTH_YEAR.name // == current DE baseline
+            assertTrue(guardFires(prefs, frozenDefaults))
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
+
+    @Test
+    fun persistedDateFormatDivergingFromCurrentLocaleBaselineIsAGenuineDeviation() {
+        // A persisted DATE_FORMAT left over from the previous locale diverges from the
+        // current fresh baseline: it is an explicit stored value (only the settings picker,
+        // backup restore or a completed sync apply persist DATE_FORMAT), so it counts as a
+        // genuine local deviation and keeps the normal bump-and-upload conflict path — the
+        // same value-based rule as any other persisted synced field (e.g. halfLife 321).
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val frozenDefaults = deviceDefaults()
+            Locale.setDefault(Locale.GERMANY)
+            val prefs = mutablePreferencesOf()
+            prefs[SettingsKeys.DATE_FORMAT] = AppDateFormat.MONTH_DAY_YEAR.name // previous US default
+            assertFalse(guardFires(prefs, frozenDefaults))
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
+
+    @Test
     fun persistedFactoryDefaultKeysWithoutOnboardingFlagStillLookUntouched() {
         // Fresh device whose app wrote the factory-default values into prefs (e.g. a settings
         // screen writing through current values) but with no onboarding flag and no sync meta.
