@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug variants only: scope the loopback cleartext policy to debug builds so local
+         emulator sync over plain HTTP works (issue #1). Release manifests never reference
+         @xml/network_security_config, so release keeps the platform default of denying all
+         cleartext traffic. Do not add usesCleartextTraffic here or in the main manifest. -->
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+
+</manifest>
