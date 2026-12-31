@@ -39,6 +39,11 @@ object SettingsKeys {
     val USE_SYSTEM_TIME_ZONE = booleanPreferencesKey("use_system_time_zone")
     val TIME_ZONE_ID = stringPreferencesKey("time_zone_id")
     val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+    // Device-local marker that synced settings have been applied on this device. Written only
+    // by applySyncedSettings and never part of the sync payload, so the legacy-install
+    // heuristic in toUserSettings can tell sync-written values apart from a genuine
+    // pre-onboarding install.
+    val SYNCED_SETTINGS_APPLIED = booleanPreferencesKey("synced_settings_applied")
     val CYP1A2_GENOTYPE = stringPreferencesKey("cyp1a2_genotype")
     val AHR_GENOTYPE = stringPreferencesKey("ahr_genotype")
     val HORMONAL_STATUS = stringPreferencesKey("hormonal_status")
@@ -451,53 +456,14 @@ class SettingsRepository(private val context: Context) {
     }
 
     /**
-     * Applies the syncable subset of a remote settings snapshot. Only the keys that are part
-     * of the sync payload are written; device- and permission-bound state (Health Connect
-     * enabled/sleep time, automation, onboarding, what's-new, notification prefs) is never
-     * touched, so a sync cannot activate grants or background rights on this device.
+     * Applies the syncable subset of a remote settings snapshot; see [writeSyncedSettings].
+     * Device- and permission-bound state (Health Connect enabled/sleep time, automation,
+     * onboarding, what's-new, notification prefs) is never touched, so a sync cannot
+     * activate grants or background rights on this device.
      */
     suspend fun applySyncedSettings(settings: com.uc.caffeine.sync.SyncedSettings) {
         context.dataStore.edit { prefs ->
-            prefs[SettingsKeys.HALF_LIFE_MINUTES] = settings.halfLifeMinutes
-            prefs[SettingsKeys.SLEEP_THRESHOLD_MG] = settings.sleepThresholdMg
-            prefs[SettingsKeys.ABSORPTION_RATE_MINUTES] = settings.absorptionRateMinutes
-            prefs[SettingsKeys.SLEEP_TIME_HOUR] = settings.sleepTimeHour
-            prefs[SettingsKeys.SLEEP_TIME_MINUTE] = settings.sleepTimeMinute
-            prefs[SettingsKeys.THEME_MODE] = settings.themeMode.name
-            prefs[SettingsKeys.USE_DYNAMIC_COLOR] = settings.useDynamicColor
-            prefs[SettingsKeys.EXPRESSIVE_BLUR] = settings.expressiveBlur
-            prefs[SettingsKeys.STICKY_HOME_CHART] = settings.stickyHomeChart
-            prefs[SettingsKeys.HOME_VIEW_MODE] = settings.homeViewMode.name
-            prefs[SettingsKeys.USE_24_HOUR_CLOCK] = settings.use24HourClock
-            prefs[SettingsKeys.DATE_FORMAT] = settings.dateFormat.name
-            prefs[SettingsKeys.COLOR_PALETTE] = settings.colorPalette.name
-            prefs[SettingsKeys.APP_FONT] = settings.appFont.name
-            prefs[SettingsKeys.USE_SYSTEM_TIME_ZONE] = settings.useSystemTimeZone
-            prefs[SettingsKeys.TIME_ZONE_ID] = settings.timeZoneId
-            prefs[SettingsKeys.CYP1A2_GENOTYPE] = settings.cyp1a2Genotype.name
-            prefs[SettingsKeys.AHR_GENOTYPE] = settings.ahrGenotype.name
-            prefs[SettingsKeys.HORMONAL_STATUS] = settings.hormonalStatus.name
-            val pf = settings.profileFactors
-            if (pf.ageBucket != null) prefs[SettingsKeys.PROFILE_AGE_BUCKET] = pf.ageBucket else prefs.remove(SettingsKeys.PROFILE_AGE_BUCKET)
-            prefs[SettingsKeys.PROFILE_WEIGHT_VALUE] = pf.weightValue
-            prefs[SettingsKeys.PROFILE_WEIGHT_UNIT] = pf.weightUnit
-            if (pf.hasInsomnia != null) prefs[SettingsKeys.PROFILE_HAS_INSOMNIA] = pf.hasInsomnia.toString() else prefs.remove(SettingsKeys.PROFILE_HAS_INSOMNIA)
-            if (pf.smokingHabit != null) prefs[SettingsKeys.PROFILE_SMOKING_HABIT] = pf.smokingHabit else prefs.remove(SettingsKeys.PROFILE_SMOKING_HABIT)
-            if (pf.heavyAlcohol != null) prefs[SettingsKeys.PROFILE_HEAVY_ALCOHOL] = pf.heavyAlcohol.toString() else prefs.remove(SettingsKeys.PROFILE_HEAVY_ALCOHOL)
-            if (pf.heavyCaffeine != null) prefs[SettingsKeys.PROFILE_HEAVY_CAFFEINE] = pf.heavyCaffeine.toString() else prefs.remove(SettingsKeys.PROFILE_HEAVY_CAFFEINE)
-            if (pf.liverDisease != null) prefs[SettingsKeys.PROFILE_LIVER_DISEASE] = pf.liverDisease else prefs.remove(SettingsKeys.PROFILE_LIVER_DISEASE)
-            prefs[SettingsKeys.PROFILE_MEDICATIONS] = pf.medications
-            prefs[SettingsKeys.HC_SLEEP_MODE] = settings.hcSleepMode.name
-            prefs[SettingsKeys.CAFFEINE_COACH_ENABLED] = settings.caffeineCoachEnabled
-            prefs[SettingsKeys.COACH_TOLERANCE_ENABLED] = settings.coachToleranceEnabled
-            prefs[SettingsKeys.COACH_TOLERANCE_SEED_MG] =
-                settings.coachToleranceSeedMg.coerceIn(0, CaffeineTolerance.MAX_SEED_MG_PER_DAY)
-            prefs[SettingsKeys.RECENT_SERVINGS_COUNT] = settings.recentServingsCount.coerceIn(0, MAX_RECENT_SERVINGS)
-            prefs[SettingsKeys.DEFAULT_DURATION_MINUTES] = coerceConsumptionDuration(settings.defaultDurationMinutes)
-            prefs[SettingsKeys.CATEGORY_DURATION_MINUTES] = encodeDurationMap(settings.categoryDurationMinutes)
-            prefs[SettingsKeys.DRINK_DURATION_MINUTES] = encodeDurationMap(settings.drinkDurationMinutes)
-            prefs[SettingsKeys.WEEKLY_SLEEP_ROTA_ENABLED] = settings.weeklySleepRotaEnabled
-            prefs[SettingsKeys.WEEKLY_SLEEP_ROTA] = encodeWeeklySleepRota(settings.weeklySleepRota)
+            prefs.writeSyncedSettings(settings)
         }
     }
 }
@@ -520,7 +486,11 @@ internal fun Preferences.toUserSettings(defaultSettings: UserSettings): UserSett
         // the system zone, which fixes the "app zone froze while travelling" report.
         useSystemTimeZone = this[SettingsKeys.USE_SYSTEM_TIME_ZONE] ?: defaultSettings.useSystemTimeZone,
         timeZoneId = this[SettingsKeys.TIME_ZONE_ID] ?: defaultSettings.timeZoneId,
-        isOnboardingComplete = this[SettingsKeys.ONBOARDING_COMPLETE] ?: hasLegacyProfilePrefs,
+        // Onboarding is device-local. The legacy-install heuristic must not fire on values
+        // sync wrote to this device (marked by SYNCED_SETTINGS_APPLIED); only a genuine
+        // pre-onboarding local install falls back to it.
+        isOnboardingComplete = this[SettingsKeys.ONBOARDING_COMPLETE]
+            ?: (hasLegacyProfilePrefs && this[SettingsKeys.SYNCED_SETTINGS_APPLIED] != true),
         profileFactors = this.toProfileFactors(),
         cyp1a2Genotype = Cyp1a2Genotype.fromStorage(this[SettingsKeys.CYP1A2_GENOTYPE]),
         ahrGenotype = AhrGenotype.fromStorage(this[SettingsKeys.AHR_GENOTYPE]),
@@ -597,6 +567,68 @@ fun Preferences.toProfileFactors(): ProfileFactors {
         liverDisease = this[SettingsKeys.PROFILE_LIVER_DISEASE],
         medications = this[SettingsKeys.PROFILE_MEDICATIONS] ?: emptySet(),
     )
+}
+
+/**
+ * Writes the syncable subset of a remote settings snapshot. Only the keys that are part of
+ * the sync payload are written; device- and permission-bound state (Health Connect
+ * enabled/sleep time, automation, what's-new, notification prefs) is never touched.
+ *
+ * Onboarding stays device-local: [SettingsKeys.SYNCED_SETTINGS_APPLIED] marks the values sync
+ * wrote so the legacy-install heuristic in [toUserSettings] cannot fire on them. Before the
+ * sync values land, a genuine legacy install (local pre-onboarding values, no explicit flag,
+ * no earlier sync apply) has its completion persisted, so adopting sync cannot flip such a
+ * device back into onboarding. The unfixed sync never shipped, so legacy-looking values
+ * without the marker can only come from genuine local use.
+ */
+internal fun MutablePreferences.writeSyncedSettings(settings: com.uc.caffeine.sync.SyncedSettings) {
+    if (this[SettingsKeys.ONBOARDING_COMPLETE] == null &&
+        hasLegacyProfilePrefs() &&
+        this[SettingsKeys.SYNCED_SETTINGS_APPLIED] != true
+    ) {
+        this[SettingsKeys.ONBOARDING_COMPLETE] = true
+    }
+    this[SettingsKeys.SYNCED_SETTINGS_APPLIED] = true
+    this[SettingsKeys.HALF_LIFE_MINUTES] = settings.halfLifeMinutes
+    this[SettingsKeys.SLEEP_THRESHOLD_MG] = settings.sleepThresholdMg
+    this[SettingsKeys.ABSORPTION_RATE_MINUTES] = settings.absorptionRateMinutes
+    this[SettingsKeys.SLEEP_TIME_HOUR] = settings.sleepTimeHour
+    this[SettingsKeys.SLEEP_TIME_MINUTE] = settings.sleepTimeMinute
+    this[SettingsKeys.THEME_MODE] = settings.themeMode.name
+    this[SettingsKeys.USE_DYNAMIC_COLOR] = settings.useDynamicColor
+    this[SettingsKeys.EXPRESSIVE_BLUR] = settings.expressiveBlur
+    this[SettingsKeys.STICKY_HOME_CHART] = settings.stickyHomeChart
+    this[SettingsKeys.HOME_VIEW_MODE] = settings.homeViewMode.name
+    this[SettingsKeys.USE_24_HOUR_CLOCK] = settings.use24HourClock
+    this[SettingsKeys.DATE_FORMAT] = settings.dateFormat.name
+    this[SettingsKeys.COLOR_PALETTE] = settings.colorPalette.name
+    this[SettingsKeys.APP_FONT] = settings.appFont.name
+    this[SettingsKeys.USE_SYSTEM_TIME_ZONE] = settings.useSystemTimeZone
+    this[SettingsKeys.TIME_ZONE_ID] = settings.timeZoneId
+    this[SettingsKeys.CYP1A2_GENOTYPE] = settings.cyp1a2Genotype.name
+    this[SettingsKeys.AHR_GENOTYPE] = settings.ahrGenotype.name
+    this[SettingsKeys.HORMONAL_STATUS] = settings.hormonalStatus.name
+    val pf = settings.profileFactors
+    if (pf.ageBucket != null) this[SettingsKeys.PROFILE_AGE_BUCKET] = pf.ageBucket else remove(SettingsKeys.PROFILE_AGE_BUCKET)
+    this[SettingsKeys.PROFILE_WEIGHT_VALUE] = pf.weightValue
+    this[SettingsKeys.PROFILE_WEIGHT_UNIT] = pf.weightUnit
+    if (pf.hasInsomnia != null) this[SettingsKeys.PROFILE_HAS_INSOMNIA] = pf.hasInsomnia.toString() else remove(SettingsKeys.PROFILE_HAS_INSOMNIA)
+    if (pf.smokingHabit != null) this[SettingsKeys.PROFILE_SMOKING_HABIT] = pf.smokingHabit else remove(SettingsKeys.PROFILE_SMOKING_HABIT)
+    if (pf.heavyAlcohol != null) this[SettingsKeys.PROFILE_HEAVY_ALCOHOL] = pf.heavyAlcohol.toString() else remove(SettingsKeys.PROFILE_HEAVY_ALCOHOL)
+    if (pf.heavyCaffeine != null) this[SettingsKeys.PROFILE_HEAVY_CAFFEINE] = pf.heavyCaffeine.toString() else remove(SettingsKeys.PROFILE_HEAVY_CAFFEINE)
+    if (pf.liverDisease != null) this[SettingsKeys.PROFILE_LIVER_DISEASE] = pf.liverDisease else remove(SettingsKeys.PROFILE_LIVER_DISEASE)
+    this[SettingsKeys.PROFILE_MEDICATIONS] = pf.medications
+    this[SettingsKeys.HC_SLEEP_MODE] = settings.hcSleepMode.name
+    this[SettingsKeys.CAFFEINE_COACH_ENABLED] = settings.caffeineCoachEnabled
+    this[SettingsKeys.COACH_TOLERANCE_ENABLED] = settings.coachToleranceEnabled
+    this[SettingsKeys.COACH_TOLERANCE_SEED_MG] =
+        settings.coachToleranceSeedMg.coerceIn(0, CaffeineTolerance.MAX_SEED_MG_PER_DAY)
+    this[SettingsKeys.RECENT_SERVINGS_COUNT] = settings.recentServingsCount.coerceIn(0, MAX_RECENT_SERVINGS)
+    this[SettingsKeys.DEFAULT_DURATION_MINUTES] = coerceConsumptionDuration(settings.defaultDurationMinutes)
+    this[SettingsKeys.CATEGORY_DURATION_MINUTES] = encodeDurationMap(settings.categoryDurationMinutes)
+    this[SettingsKeys.DRINK_DURATION_MINUTES] = encodeDurationMap(settings.drinkDurationMinutes)
+    this[SettingsKeys.WEEKLY_SLEEP_ROTA_ENABLED] = settings.weeklySleepRotaEnabled
+    this[SettingsKeys.WEEKLY_SLEEP_ROTA] = encodeWeeklySleepRota(settings.weeklySleepRota)
 }
 
 internal fun MutablePreferences.writeProfileFactors(factors: ProfileFactors) {
