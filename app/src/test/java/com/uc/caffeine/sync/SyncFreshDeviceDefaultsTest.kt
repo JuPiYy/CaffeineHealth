@@ -86,7 +86,7 @@ class SyncFreshDeviceDefaultsTest {
         // screen writing through current values) but with no onboarding flag and no sync meta.
         // The values are still the defaults, so the guard must fire: uploading them would
         // overwrite remote values with defaults (issue #3). Whether those raw keys imply a
-        // legacy install for ONBOARDING is issue #2's device-local marker logic; onboarding
+        // legacy install for ONBOARDING is issue #2's onboarding handling; onboarding
         // state is not part of the sync payload and cannot affect this hash.
         val defaults = deviceDefaults()
         val prefs = mutablePreferencesOf()
